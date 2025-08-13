@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Calculadora de Cierre de Caja (Versión Mejorada)</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- *** CORRECCIÓN APLICADA AQUÍ *** -->
+    <!-- Carga la librería de React -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <!-- Carga la librería de ReactDOM para interactuar con el DOM -->
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- ******************************* -->
+
+    <!-- Babel for in-browser JSX/TS transformation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+      body {
+        font-family: 'Inter', sans-serif;
+      }
+      /* Custom scrollbar for better aesthetics */
+      ::-webkit-scrollbar { width: 8px; }
+      ::-webkit-scrollbar-track { background: #f1f5f9; }
+      ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 10px; }
+      ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <div id="root"></div>
+
+    <!-- React and application code -->
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- CONSTANTES Y FUNCIONES AUXILIARES (FUERA DEL COMPONENTE) ---
+        const BILL_DENOMINATIONS = [100000, 50000, 20000, 10000, 5000, 2000, 1000];
+        const COIN_DENOMINATIONS = [500, 200, 100, 50];
+
+        const createInitialCounts = (denominations) => denominations.reduce((acc, den) => {
+            acc[den] = 0;
+            return acc;
+        }, {});
+
+        const initialBillCounts = createInitialCounts(BILL_DENOMINATIONS);
+        const initialCoinCounts = createInitialCounts(COIN_DENOMINATIONS);
+
+        const formatCurrency = (value) => {
+            return new Intl.NumberFormat('es-CO', {
+                style: 'currency',
+                currency: 'COP',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0,
+            }).format(value);
+        };
+
+        // --- Icon Components ---
+        const CalculatorIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="16" y1="14" x2="16" y2="18"></line><line x1="12" y1="14" x2="12" y2="18"></line><line x1="8" y1="14" x2="8" y2="18"></line><line x1="8" y1="10" x2="16" y2="10"></line>
+            </svg>
+        );
+        const CashIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="3"></circle><line x1="2" y1="10" x2="22" y2="10"></line><line x1="2" y1="14" x2="22" y2="14"></line>
+            </svg>
+        );
+        const CoinIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <circle cx="12" cy="12" r="8"></circle><path d="M12 18V6"></path><path d="M16 14c-2-1-4-1-6 0"></path><path d="M16 10c-2 1-4 1-6 0"></path>
+            </svg>
+        );
+
+
+        // --- UI Components ---
+        const DenominationInputRow = ({ denomination, count, onCountChange, formatCurrency }) => {
+            const subtotal = denomination * count;
+            const handleInputChange = (e) => {
+                const value = e.target.value;
+                const newCount = value === '' ? 0 : parseInt(value, 10);
+                if (!isNaN(newCount) && newCount >= 0) {
+                    onCountChange(denomination, newCount);
+                }
+            };
+            return (
+                <div className="grid grid-cols-3 items-center gap-4 py-3 border-b border-slate-200">
+                    <div className="flex items-center gap-3">
+                        <span className="font-semibold text-indigo-600 w-24 text-right">{formatCurrency(denomination)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <span className="text-slate-500">x</span>
+                        <input
+                            type="number"
+                            inputMode="numeric"
+                            min="0"
+                            value={count === 0 ? '' : count}
+                            onChange={handleInputChange}
+                            placeholder="0"
+                            className="w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-center font-medium text-slate-900"
+                        />
+                    </div>
+                    <div className="text-right font-medium text-slate-900">{formatCurrency(subtotal)}</div>
+                </div>
+            );
+        };
+        
+        const SummaryCard = ({ previousDayTotal, billsTotal, coinsTotal, currentDayTotal, grandTotal, formatCurrency }) => (
+            <div className="bg-white rounded-xl shadow-lg p-6 space-y-4 h-full sticky top-8">
+                <h3 className="text-xl font-bold text-slate-800 border-b pb-3 mb-4">Resumen de Caja</h3>
+                <div className="space-y-3 text-lg">
+                    <div className="flex justify-between items-center"><span className="text-slate-600">Recaudo Día Anterior:</span><span className="font-semibold text-slate-900">{formatCurrency(previousDayTotal)}</span></div>
+                    <div className="border-t pt-3 mt-3">
+                        <div className="flex justify-between items-center text-md"><span className="text-slate-500">Total Billetes:</span><span className="font-medium text-slate-700">{formatCurrency(billsTotal)}</span></div>
+                        <div className="flex justify-between items-center text-md"><span className="text-slate-500">Total Monedas:</span><span className="font-medium text-slate-700">{formatCurrency(coinsTotal)}</span></div>
+                    </div>
+                    <div className="flex justify-between items-center border-t pt-2"><span className="text-slate-600 font-semibold">Recaudo Día Actual:</span><span className="font-semibold text-slate-900">{formatCurrency(currentDayTotal)}</span></div>
+                </div>
+                <div className="border-t-2 border-dashed border-slate-300 my-4 pt-4">
+                    <div className="flex justify-between items-center text-2xl font-bold">
+                        <span className="text-indigo-600">Total en Caja:</span><span className="text-emerald-600">{formatCurrency(grandTotal)}</span>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // --- Main App Component ---
+        const App = () => {
+            // MEJORA: Cargar el total del día anterior desde localStorage.
+            const [previousDayTotal, setPreviousDayTotal] = useState(() => {
+                const savedTotal = localStorage.getItem('cashBoxGrandTotal');
+                return savedTotal ? JSON.parse(savedTotal) : 0;
+            });
+
+            const [billCounts, setBillCounts] = useState(initialBillCounts);
+            const [coinCounts, setCoinCounts] = useState(initialCoinCounts);
+            
+            // MEJORA: Calcular valores derivados directamente en el render en lugar de usar useEffect/useState.
+            const billsTotal = BILL_DENOMINATIONS.reduce((total, den) => total + den * (billCounts[den] || 0), 0);
+            const coinsTotal = COIN_DENOMINATIONS.reduce((total, den) => total + den * (coinCounts[den] || 0), 0);
+            const currentDayTotal = billsTotal + coinsTotal;
+            const grandTotal = currentDayTotal + previousDayTotal;
+
+            // MEJORA: Guardar el total en localStorage cada vez que cambie para persistencia.
+            useEffect(() => {
+                localStorage.setItem('cashBoxGrandTotal', JSON.stringify(grandTotal));
+            }, [grandTotal]);
+
+            const handleCountChange = (setter) => (denomination, count) => {
+                setter(prevCounts => ({ ...prevCounts, [denomination]: count }));
+            };
+
+            const handlePreviousDayChange = (e) => {
+                const value = e.target.value.replace(/\D/g, '');
+                const numberValue = value === '' ? 0 : parseInt(value, 10);
+                if (!isNaN(numberValue)) {
+                    setPreviousDayTotal(numberValue);
+                }
+            };
+            
+            const handleReset = () => {
+                setPreviousDayTotal(0);
+                setBillCounts(initialBillCounts);
+                setCoinCounts(initialCoinCounts);
+                localStorage.setItem('cashBoxGrandTotal', '0');
+            };
+
+            const formattedPreviousDayTotal = previousDayTotal > 0 ? new Intl.NumberFormat('es-CO').format(previousDayTotal) : '';
+
+            return (
+                <div className="min-h-screen bg-slate-100 p-4 sm:p-6 lg:p-8">
+                    <div className="max-w-7xl mx-auto">
+                        <header className="flex items-center justify-center sm:justify-start gap-4 mb-8">
+                            <CalculatorIcon className="w-10 h-10 text-indigo-600" />
+                            <h1 className="text-3xl sm:text-4xl font-bold text-slate-800">Calculadora de Cierre de Caja</h1>
+                        </header>
+
+                        <main className="grid grid-cols-1 lg:grid-cols-5 gap-8">
+                            <div className="lg:col-span-3 bg-white rounded-xl shadow-lg p-6">
+                                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6 border-b border-slate-200 pb-6">
+                                    <div className="flex-grow">
+                                        <label htmlFor="previousDay" className="block text-lg font-semibold text-slate-700 mb-2">Recaudo del Día Anterior</label>
+                                        <div className="relative"><span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 font-bold">$</span><input type="text" id="previousDay" value={formattedPreviousDayTotal} onChange={handlePreviousDayChange} placeholder="0" className="w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-lg pl-8 font-medium"/></div>
+                                    </div>
+                                    <button onClick={handleReset} className="w-full sm:w-auto bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-md transition-colors duration-200 flex items-center justify-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 110 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd" /></svg><span>Limpiar</span></button>
+                                </div>
+
+                                <div className="space-y-8">
+                                    {/* --- Conteo de Billetes --- */}
+                                    <section>
+                                        <div className="flex items-center gap-3 mb-4"><CashIcon className="w-7 h-7 text-indigo-600" /><h2 className="text-xl font-bold text-slate-800">Conteo de Billetes</h2></div>
+                                        <div className="grid grid-cols-3 gap-4 font-semibold text-slate-600 text-sm px-3 mb-2"><span>Denominación</span><span className="text-center">Cantidad</span><span className="text-right">Subtotal</span></div>
+                                        <div className="space-y-1">{BILL_DENOMINATIONS.map((den) => (<DenominationInputRow key={den} denomination={den} count={billCounts[den]} onCountChange={handleCountChange(setBillCounts)} formatCurrency={formatCurrency}/>))}</div>
+                                    </section>
+                                    {/* --- Conteo de Monedas --- */}
+                                    <section>
+                                        <div className="flex items-center gap-3 mb-4"><CoinIcon className="w-7 h-7 text-indigo-600" /><h2 className="text-xl font-bold text-slate-800">Conteo de Monedas</h2></div>
+                                        <div className="grid grid-cols-3 gap-4 font-semibold text-slate-600 text-sm px-3 mb-2"><span>Denominación</span><span className="text-center">Cantidad</span><span className="text-right">Subtotal</span></div>
+                                        <div className="space-y-1">{COIN_DENOMINATIONS.map((den) => (<DenominationInputRow key={den} denomination={den} count={coinCounts[den]} onCountChange={handleCountChange(setCoinCounts)} formatCurrency={formatCurrency}/>))}</div>
+                                    </section>
+                                </div>
+                            </div>
+
+                            <div className="lg:col-span-2">
+                                <SummaryCard
+                                    previousDayTotal={previousDayTotal}
+                                    billsTotal={billsTotal}
+                                    coinsTotal={coinsTotal}
+                                    currentDayTotal={currentDayTotal}
+                                    grandTotal={grandTotal}
+                                    formatCurrency={formatCurrency}
+                                />
+                            </div>
+                        </main>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Render the App ---
+        const rootElement = document.getElementById('root');
+        const root = ReactDOM.createRoot(rootElement);
+        root.render(<App />);
+
+    </script>
+</body>
+</html>```
